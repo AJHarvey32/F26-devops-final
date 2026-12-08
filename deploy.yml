@@ -1,0 +1,68 @@
+---
+- name: Deploy URL Shortener Application
+  hosts: webservers
+  become: yes
+
+  vars:
+    app_directory: /opt/url-shortener
+    docker_image: url-shortener
+    container_name: url-shortener
+
+  tasks:
+
+    # Task 1: Install Docker and Git
+    - name: Update apt packages
+      ansible.builtin.apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install Docker and Git
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - git
+        state: present
+
+    - name: Start and enable Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: yes
+
+    # Task 2: Clone the GitHub repository
+    - name: Clone or update URL Shortener repository
+      ansible.builtin.git:
+        repo: "{{ github_repo }}"
+        dest: "{{ app_directory }}"
+        version: main
+        update: yes
+
+    # Task 3: Build the Docker image
+    - name: Build URL Shortener Docker image
+      ansible.builtin.command:
+        cmd: docker build -t {{ docker_image }} .
+        chdir: "{{ app_directory }}"
+
+    # Remove any previous container
+    - name: Remove existing URL Shortener container
+      ansible.builtin.command:
+        cmd: docker rm -f {{ container_name }}
+      failed_when: false
+      changed_when: false
+
+    # Start the new container
+    - name: Run URL Shortener container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - run
+          - -d
+          - --name
+          - "{{ container_name }}"
+          - --restart
+          - unless-stopped
+          - -p
+          - "3000:3000"
+          - -e
+          - "BASE_URL={{ base_url }}"
+          - "{{ docker_image }}"
